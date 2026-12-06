@@ -1,0 +1,20 @@
+deviceinfo_name="Nokia 6.1"
+deviceinfo_manufacturer="Nokia"
+deviceinfo_codename="PL2"
+deviceinfo_arch="aarch64"
+deviceinfo_kernel_architecture="arm64"
+
+deviceinfo_halium_version="9"
+deviceinfo_system_type="halium-9.0"
+deviceinfo_has_ab="true"
+
+deviceinfo_bootimg_header_version="1"
+deviceinfo_flash_pagesize="4096"
+deviceinfo_flash_offset_base="0x00000000"
+deviceinfo_flash_offset_kernel="0x00008000"
+deviceinfo_flash_offset_ramdisk="0x01000000"
+deviceinfo_flash_offset_second="0x00f00000"
+deviceinfo_flash_offset_tags="0x00000100"
+
+deviceinfo_kernel_cmdline="console=ttyMSM0,115200,n8 androidboot.console=ttyMSM0 earlycon=msm_serial_dm,0xc1b0000 androidboot.hardware=qcom user_debug=31 msm_rtb.filter=0x37 ehci-hcd.park=3 lpm_levels.sleep_disabled=1 sched_enable_hmp=1 sched_enable_power_aware=1 service_locator.enable=1 swiotlb=1 loop.max_part=7"
+deviceinfo_bootimg_prebuilt_dtb="true"
