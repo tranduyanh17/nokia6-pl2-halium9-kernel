@@ -10,32 +10,59 @@ jobs:
   pack-boot:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - name: 1. Checkout repo
-        uses: actions/checkout@v4
+      - name: 1. Checkout repo va doc deviceinfo
+        run: |
+          git checkout "${{ github.ref_name }}" 2>/dev/null || true
+          test -f deviceinfo
+          source ./deviceinfo
+          echo "Device: $deviceinfo_name ($deviceinfo_codename)"
 
-      - name: 2. Cai mkbootimg qua apt
+      - name: 2. Cai dat mkbootimg va cong cu giai nen
         run: |
           sudo apt-get update
-          sudo apt-get install -y android-tools-mkbootimg unzip
+          sudo apt-get install -y android-tools-mkbootimg unzip wget cpio
           command -v mkbootimg
           mkbootimg --help | head -n 5
 
-      - name: 3. Tai artifact kernel tu build thanh cong gan nhat
+      - name: 3. Lay run-id build kernel thanh cong gan nhat
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            TARGET_RUN_ID="${{ github.event.workflow_run.id }}"
+          else
+            TARGET_RUN_ID=$(gh run list \
+              --repo "${{ github.repository }}" \
+              --workflow "Build Halium 9.0 Kernel Check (Nokia 6.1 PL2)" \
+              --status success \
+              --limit 1 \
+              --json databaseId \
+              --jq '.[0].databaseId')
+          fi
+          echo "TARGET_RUN_ID=$TARGET_RUN_ID"
+          test -n "$TARGET_RUN_ID"
+          echo "TARGET_RUN_ID=$TARGET_RUN_ID" >> "$GITHUB_ENV"
+
+      - name: 4. Tai artifact pl2-halium9-kernel-output
         uses: actions/download-artifact@v4
         with:
           name: pl2-halium9-kernel-output
           path: kernel_out
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ env.TARGET_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 4. Kiem tra file kernel va dong goi boot.img
+      - name: 5. Dong goi halium-boot.img theo deviceinfo
         run: |
+          source ./deviceinfo
           ls -laR kernel_out
           KERNEL_IMG=$(find kernel_out -type f \( -name "Image.gz-dtb" -o -name "Image.gz" -o -name "zImage-dtb" \) | head -n 1)
           test -n "$KERNEL_IMG"
           echo "Using kernel: $KERNEL_IMG"
 
-          # Thay doi duong dan ramdisk neu file ramdisk cua ban nam o cho khac
           RAMDISK_ARG=""
           if [ -f "ramdisk.cpio.gz" ]; then
             RAMDISK_ARG="--ramdisk ramdisk.cpio.gz"
@@ -46,19 +73,20 @@ jobs:
           mkbootimg \
             --kernel "$KERNEL_IMG" \
             $RAMDISK_ARG \
-            --base 0x80000000 \
-            --kernel_offset 0x00008000 \
-            --ramdisk_offset 0x01000000 \
-            --second_offset 0x00f00000 \
-            --tags_offset 0x00000100 \
-            --pagesize 4096 \
-            --cmdline "console=ttyMSM0,115200n8 earlycon=msm_serial_dm,0xc170000 androidboot.hardware=qcom androidboot.console=ttyMSM0 loop.max_part=7" \
-            -o boot.img
+            --base "${deviceinfo_flash_offset_base:-0x00000000}" \
+            --kernel_offset "${deviceinfo_flash_offset_kernel:-0x00008000}" \
+            --ramdisk_offset "${deviceinfo_flash_offset_ramdisk:-0x01000000}" \
+            --second_offset "${deviceinfo_flash_offset_second:-0x00f00000}" \
+            --tags_offset "${deviceinfo_flash_offset_tags:-0x00000100}" \
+            --pagesize "${deviceinfo_flash_pagesize:-4096}" \
+            --header_version "${deviceinfo_bootimg_header_version:-1}" \
+            --cmdline "$deviceinfo_kernel_cmdline" \
+            -o halium-boot.img
 
-          ls -lh boot.img
+          ls -lh halium-boot.img
 
-      - name: 5. Tai artifact boot.img len GitHub Actions
+      - name: 6. Tai artifact halium-boot.img len GitHub Actions
         uses: actions/upload-artifact@v4
         with:
           name: pl2-halium9-bootimg
-          path: boot.img
+          path: halium-boot.img
