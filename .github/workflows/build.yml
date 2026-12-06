@@ -37,7 +37,6 @@ jobs:
             cp "$BASE_CFG" out/.config
             ARCH=arm64 make O=out olddefconfig
           fi
-          ./scripts/config --file out/.config -e USB_CONFIGFS_RNDIS
           yes "" | ARCH=arm64 make -j$(nproc) O=out olddefconfig
 
       - name: 4. Chay Halium check-kernel-config va dong bo config
