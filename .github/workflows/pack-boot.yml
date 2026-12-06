@@ -6,88 +6,58 @@ on:
     workflows: ["Build Halium 9.0 Kernel Check (Nokia 6.1 PL2)"]
     types: [completed]
 
-permissions:
-  actions: read
-  contents: read
-
 jobs:
   pack-boot:
-    runs-on: ubuntu-22.04
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-22.04
     steps:
-      - name: 1. Cai mkbootimg va cong cu nen ramdisk
+      - name: 1. Checkout repo
+        uses: actions/checkout@v4
+
+      - name: 2. Cai mkbootimg qua apt
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pip cpio gzip unzip
-          pip3 install --break-system-packages mkbootimg || pip3 install mkbootimg
+          sudo apt-get install -y android-tools-mkbootimg unzip
+          command -v mkbootimg
+          mkbootimg --help | head -n 5
 
-      - name: 2. Tai halium-boot va artifact kernel moi nhat
-        uses: actions/github-script@v7
+      - name: 3. Tai artifact kernel tu build thanh cong gan nhat
+        uses: actions/download-artifact@v4
         with:
-          script: |
-            const fs = require('fs');
-            const { execSync } = require('child_process');
-            const [owner, repo] = context.repo;
+          name: pl2-halium9-kernel-output
+          path: kernel_out
+          run-id: ${{ github.event.workflow_run.id }}
 
-            const artifacts = await github.rest.actions.listRepoArtifacts({
-              owner,
-              repo,
-              name: 'pl2-halium9-kernel-output',
-              per_page: 20
-            });
-
-            const valid = artifacts.data.artifacts.find(a => !a.expired);
-            if (!valid) {
-              throw new Error('Khong tim thay artifact pl2-halium9-kernel-output con han.');
-            }
-
-            const zipResp = await github.rest.actions.downloadArtifact({
-              owner,
-              repo,
-              artifact_id: valid.id,
-              archive_format: 'zip'
-            });
-
-            fs.writeFileSync('kernel_artifact.zip', Buffer.from(zipResp.data));
-            execSync('mkdir -p kernel_extracted && unzip -o kernel_artifact.zip -d kernel_extracted');
-            console.log('Da tai artifact ID:', valid.id);
-
-      - name: 3. Chuan bi kernel va ramdisk
+      - name: 4. Kiem tra file kernel va dong goi boot.img
         run: |
-          git clone --depth=1 -b master https://github.com/Halium/halium-boot.git halium-boot
+          ls -laR kernel_out
+          KERNEL_IMG=$(find kernel_out -type f \( -name "Image.gz-dtb" -o -name "Image.gz" -o -name "zImage-dtb" \) | head -n 1)
+          test -n "$KERNEL_IMG"
+          echo "Using kernel: $KERNEL_IMG"
 
-          KERNEL_IMG=$(find kernel_extracted -name "Image.gz-dtb" | head -n 1)
-          if [ -z "$KERNEL_IMG" ]; then
-            KERNEL_IMG=$(find kernel_extracted -name "Image.gz" | head -n 1)
-          fi
-          echo "Su dung kernel: $KERNEL_IMG"
-          test -n "$KERNEL_IMG" && test -f "$KERNEL_IMG"
-          cp "$KERNEL_IMG" kernel_for_boot.img
-
-          mkdir -p ramdisk_tmp
-          if [ -f "halium-boot/initramfs.cpio.gz" ]; then
-            cp "halium-boot/initramfs.cpio.gz" ramdisk.cpio.gz
-          else
-            (cd ramdisk_tmp && find . | cpio -o -H newc | gzip -9) > ramdisk.cpio.gz
+          # Thay doi duong dan ramdisk neu file ramdisk cua ban nam o cho khac
+          RAMDISK_ARG=""
+          if [ -f "ramdisk.cpio.gz" ]; then
+            RAMDISK_ARG="--ramdisk ramdisk.cpio.gz"
+          elif [ -f "ramdisk.img" ]; then
+            RAMDISK_ARG="--ramdisk ramdisk.img"
           fi
 
-      - name: 4. Dong goi boot.img
-        run: |
           mkbootimg \
-            --kernel kernel_for_boot.img \
-            --ramdisk ramdisk.cpio.gz \
+            --kernel "$KERNEL_IMG" \
+            $RAMDISK_ARG \
             --base 0x80000000 \
             --kernel_offset 0x00008000 \
             --ramdisk_offset 0x01000000 \
+            --second_offset 0x00f00000 \
             --tags_offset 0x00000100 \
             --pagesize 4096 \
-            --cmdline "console=ttyMSM0,115200n8 earlycon=msm_serial_dm,0xc170000 androidboot.hardware=qcom user_debug=31 msm_rtb.filter=0x237 ehci-hcd.park=3 lpm_levels.sleep_disabled=1 sched_enable_power_aware=1 service_locator.enable=1 swiotlb=2048 androidboot.selinux=permissive" \
+            --cmdline "console=ttyMSM0,115200n8 earlycon=msm_serial_dm,0xc170000 androidboot.hardware=qcom androidboot.console=ttyMSM0 loop.max_part=7" \
             -o boot.img
 
           ls -lh boot.img
-          echo "Da tao xong boot.img rieng!"
 
-      - name: 5. Luu boot.img vao Artifacts rieng
+      - name: 5. Tai artifact boot.img len GitHub Actions
         uses: actions/upload-artifact@v4
         with:
           name: pl2-halium9-bootimg
