@@ -1,0 +1,33 @@
+name: Build Ubuntu Touch rootfs img (arm64)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-rootfs-img:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: 1. Checkout repo
+        uses: actions/checkout@v4
+
+      - name: 2. Cai dat cong cu ext4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y e2fsprogs wget curl
+
+      - name: 3. Tai rootfs va tao file ubuntu.img ext4
+        run: |
+          wget -O ubuntu-touch-android9-arm64.tar.gz "https://mirrors.lolinet.com/firmware/halium/ubport/ubuntu-touch-android9-arm64.tar.gz"
+          truncate -s 3G ubuntu.img
+          mkfs.ext4 -F -L ubuntu ubuntu.img
+          mkdir -p /mnt/ubuntu_img
+          sudo mount -o loop ubuntu.img /mnt/ubuntu_img
+          sudo tar -xzf ubuntu-touch-android9-arm64.tar.gz -C /mnt/ubuntu_img
+          sudo umount /mnt/ubuntu_img
+          ls -lh ubuntu.img
+
+      - name: 4. Tai artifact ubuntu.img
+        uses: actions/upload-artifact@v4
+        with:
+          name: pl2-ubuntu-rootfs-img
+          path: ubuntu.img
