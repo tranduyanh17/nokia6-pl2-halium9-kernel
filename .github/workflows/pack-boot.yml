@@ -17,10 +17,11 @@ jobs:
       - name: 1. Checkout repo
         uses: actions/checkout@v4
 
-      - name: 2. Kiem tra file deviceinfo
+      - name: 2. Kiem tra file deviceinfo va initrd
         run: |
           ls -la
           test -f deviceinfo
+          test -s initrd.img-touch-arm64
           source ./deviceinfo
           echo "Device: $deviceinfo_name ($deviceinfo_codename)"
 
@@ -58,24 +59,18 @@ jobs:
           run-id: ${{ env.TARGET_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 6. Dong goi halium-boot.img theo deviceinfo
+      - name: 6. Dong goi halium-boot.img kem initrd theo deviceinfo
         run: |
           source ./deviceinfo
           ls -laR kernel_out
           KERNEL_IMG=$(find kernel_out -type f \( -name "Image.gz-dtb" -o -name "Image.gz" -o -name "zImage-dtb" \) | head -n 1)
           test -n "$KERNEL_IMG"
           echo "Using kernel: $KERNEL_IMG"
-
-          RAMDISK_ARG=""
-          if [ -f "ramdisk.cpio.gz" ]; then
-            RAMDISK_ARG="--ramdisk ramdisk.cpio.gz"
-          elif [ -f "ramdisk.img" ]; then
-            RAMDISK_ARG="--ramdisk ramdisk.img"
-          fi
+          echo "Using ramdisk: initrd.img-touch-arm64"
 
           mkbootimg \
             --kernel "$KERNEL_IMG" \
-            $RAMDISK_ARG \
+            --ramdisk initrd.img-touch-arm64 \
             --base "${deviceinfo_flash_offset_base:-0x00000000}" \
             --kernel_offset "${deviceinfo_flash_offset_kernel:-0x00008000}" \
             --ramdisk_offset "${deviceinfo_flash_offset_ramdisk:-0x01000000}" \
