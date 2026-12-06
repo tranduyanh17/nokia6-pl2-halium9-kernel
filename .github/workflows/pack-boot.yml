@@ -14,21 +14,24 @@ jobs:
       actions: read
       contents: read
     steps:
-      - name: 1. Checkout repo va doc deviceinfo
+      - name: 1. Checkout repo
+        uses: actions/checkout@v4
+
+      - name: 2. Kiem tra file deviceinfo
         run: |
-          git checkout "${{ github.ref_name }}" 2>/dev/null || true
+          ls -la
           test -f deviceinfo
           source ./deviceinfo
           echo "Device: $deviceinfo_name ($deviceinfo_codename)"
 
-      - name: 2. Cai dat mkbootimg va cong cu giai nen
+      - name: 3. Cai dat mkbootimg va cong cu giai nen
         run: |
           sudo apt-get update
           sudo apt-get install -y android-tools-mkbootimg unzip wget cpio
           command -v mkbootimg
           mkbootimg --help | head -n 5
 
-      - name: 3. Lay run-id build kernel thanh cong gan nhat
+      - name: 4. Lay run-id build kernel thanh cong gan nhat
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -47,7 +50,7 @@ jobs:
           test -n "$TARGET_RUN_ID"
           echo "TARGET_RUN_ID=$TARGET_RUN_ID" >> "$GITHUB_ENV"
 
-      - name: 4. Tai artifact pl2-halium9-kernel-output
+      - name: 5. Tai artifact pl2-halium9-kernel-output
         uses: actions/download-artifact@v4
         with:
           name: pl2-halium9-kernel-output
@@ -55,7 +58,7 @@ jobs:
           run-id: ${{ env.TARGET_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 5. Dong goi halium-boot.img theo deviceinfo
+      - name: 6. Dong goi halium-boot.img theo deviceinfo
         run: |
           source ./deviceinfo
           ls -laR kernel_out
@@ -85,7 +88,7 @@ jobs:
 
           ls -lh halium-boot.img
 
-      - name: 6. Tai artifact halium-boot.img len GitHub Actions
+      - name: 7. Tai artifact halium-boot.img len GitHub Actions
         uses: actions/upload-artifact@v4
         with:
           name: pl2-halium9-bootimg
