@@ -1,0 +1,65 @@
+name: Build Halium 9.0 Kernel Check (Nokia 6.1 PL2)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-kernel:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: 1. Cai dat goi phu thuoc bien dich kernel 4.4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git bc bison build-essential ccache curl flex \
+            libssl-dev libncurses5-dev lzop python3 wget zip unzip cpio
+
+      - name: 2. Tai Toolchain va ma nguon Kernel + Halium
+        run: |
+          git clone --depth=1 -b lineage-19.1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git toolchain-64
+          git clone --depth=1 -b lineage-19.1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9.git toolchain-32
+          git clone --depth=1 -b lineage-17.1 https://github.com/LineageOS/android_kernel_nokia_sdm660.git kernel
+          git clone --depth=1 -b master https://github.com/Halium/halium-boot.git halium-boot
+
+      - name: 3. Do tim va tron defconfig cho Nokia 6.1 (PL2)
+        working-directory: kernel
+        run: |
+          ls -la arch/arm64/configs/ arch/arm64/configs/vendor/ || true
+          mkdir -p out
+          BASE_CFG=$(find arch/arm64/configs -maxdepth 2 -name "*nokia*sdm660*defconfig" -o -name "*sdm660*perf*defconfig" | head -n 1)
+          PL2_CFG=$(find arch/arm64/configs -maxdepth 2 -iname "*pl2*.config" | head -n 1)
+          echo "Base config: $BASE_CFG"
+          echo "PL2 fragment: $PL2_CFG"
+          if [ -n "$PL2_CFG" ]; then
+            ARCH=arm64 scripts/kconfig/merge_config.sh -O out "$BASE_CFG" "$PL2_CFG"
+          else
+            cp "$BASE_CFG" out/.config
+            ARCH=arm64 make O=out olddefconfig
+          fi
+          ./scripts/config --file out/.config -e USB_CONFIGFS_RNDIS
+          ARCH=arm64 make O=out olddefconfig
+
+      - name: 4. Chay Halium check-kernel-config
+        run: |
+          chmod +x halium-boot/check-kernel-config
+          ./halium-boot/check-kernel-config kernel/out/.config -w | tee kernel_check_report.txt || true
+
+      - name: 5. Thu bien dich Image.gz-dtb
+        working-directory: kernel
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CROSS_COMPILE=${{ github.workspace }}/toolchain-64/bin/aarch64-linux-android-
+          export CROSS_COMPILE_ARM32=${{ github.workspace }}/toolchain-32/bin/arm-linux-androideabi-
+          make -j$(nproc) O=out Image.gz-dtb
+
+      - name: 6. Luu log kiem tra va anh kernel vao Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pl2-halium9-kernel-output
+          path: |
+            kernel_check_report.txt
+            kernel/out/.config
+            kernel/out/arch/arm64/boot/Image.gz-dtb
